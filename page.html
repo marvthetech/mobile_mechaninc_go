@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if .Request}}Request service | Raleigh Mobile Auto Repair{{else}}Marvin Little | Raleigh Mobile Auto Repair{{end}}</title>
+  <meta name="description" content="Mobile brake service, tune-ups, basic engine repair, and pre-purchase inspections with Marvin Little in Raleigh, NC.">
+  <link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/site.css">
+  {{if .Request}}<script src="/request.js" defer></script>{{end}}
+</head>
+<body{{if not .Request}} class="landing-page"{{end}}>
+  <a href="#main" class="skip">Skip to content</a>
+  <header class="border-b border-white/15">
+    <div class="wrap mast">
+      <a href="/" class="wordmark"><img src="/brand-mark.svg" width="36" height="41" alt="">
+        <span><strong>Marvin Little</strong><small>Mobile Auto Repair</small></span>
+      </a>
+      <nav aria-label="Main navigation"><a href="/#services">Services</a><a href="/#contact">Contact</a></nav>
+    </div>
+  </header>
+  {{if .Request}}
+  <main id="main" class="wrap request-page">
+    <p class="eyebrow">Raleigh Mobile Auto Repair</p>
+    <h1>Request service</h1>
+    <p>Tell Marvin about your vehicle. He’ll review the request and contact you to confirm availability.</p>
+    <form id="request-form" class="form-panel" method="post">
+      <fieldset><legend class="sr-only">Service and contact details</legend>
+        <label>Service<select name="service" required>
+          <option value="" disabled {{if not .Selected}}selected{{end}}>Select a service</option>
+          {{range .Services}}<option value="{{.Code}}" {{if eq $.Selected .Code}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select></label>
+        <label>Vehicle year, make, and model<input name="vehicle" maxlength="120" required placeholder="2018 Honda Accord"></label>
+        <label>Service city<input name="city" autocomplete="address-level2" maxlength="100" required></label>
+        <label>Full name<input name="fullName" autocomplete="name" maxlength="100" required></label>
+        <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+        <label>Phone number<input name="phone" type="tel" required autocomplete="tel" maxlength="32"
+          class="placeholder:text-gray-400" placeholder="(919) 555-0123"></label>
+        <button class="button" type="submit">Send request</button>
+      </fieldset>
+      <p role="alert" id="request-error"></p>
+      <noscript><p>Enable JavaScript to send a request, or contact Marvin using the details below.</p></noscript>
+    </form>
+    <section id="receipt" role="status" class="form-panel" hidden><h2>Request received</h2>
+      <p>Marvin will follow up by email to discuss availability.</p>
+      <p>Reference <code id="reference"></code></p>
+    </section>
+  </main>
+  {{else}}
+  <main id="main">
+    <section aria-labelledby="hero-title" class="hero"><div class="wrap hero-inner">
+      <div class="hero-copy"><p class="eyebrow">Raleigh, North Carolina</p>
+        <h1 id="hero-title"><span>Mobile</span>Auto Repair</h1>
+        <p class="strap">Shop-Quality Service at Your Door</p>
+        <p class="intro">Marvin Little brings 20+ years of automotive experience to your driveway.</p>
+        <a href="/request" class="button">Request service <span aria-hidden="true">→</span></a>
+      </div>
+      <figure class="emblem"><img src="/brand-mark.svg" alt="" width="200" height="224">
+        <figcaption>Professional Service.<br>Wherever You Are.</figcaption>
+      </figure>
+    </div></section>
+    <section id="services" aria-labelledby="services-heading" class="wrap service-section">
+      <h2 id="services-heading">Repair services</h2>
+      <ul class="service-grid">{{range .Services}}<li>
+        <a href="/request?service={{.Code}}">
+          <div class="flex items-center justify-between gap-4"><h3>{{.Name}}</h3><span aria-hidden="true" class="text-gold">↗</span></div>
+          <p>{{.Detail}}</p>
+        </a>
+      </li>{{end}}</ul>
+    </section>
+  </main>
+  {{end}}
+  <footer class="wrap" id="contact"><div><strong>Marvin Little</strong><p>Raleigh and surrounding communities</p></div>
+    <address><a href="tel:{{.Dial}}">{{.Phone}}</a><a href="mailto:{{.Email}}">{{.Email}}</a></address>
+  </footer>
+</body>
+</html>

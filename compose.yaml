@@ -1,0 +1,48 @@
+services:
+  db:
+    build:
+      context: .
+      target: database
+    environment:
+      POSTGRES_DB: raleigh_repair
+      POSTGRES_USER: repair_owner
+      POSTGRES_PASSWORD: "${REPAIR_OWNER_PASSWORD:?Set REPAIR_OWNER_PASSWORD}"
+      REPAIR_WEB_PASSWORD: "${REPAIR_WEB_PASSWORD:?Set REPAIR_WEB_PASSWORD}"
+    volumes:
+      - repair_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "repair_owner", "-d", "raleigh_repair"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    image: raleigh-go-web:local
+    build:
+      context: .
+      target: web
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: "postgresql://repair_owner:${REPAIR_OWNER_PASSWORD:?Set REPAIR_OWNER_PASSWORD}@db:5432/raleigh_repair"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    image: raleigh-go-web:local
+    pull_policy: never
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: "postgresql://repair_web:${REPAIR_WEB_PASSWORD:?Set REPAIR_WEB_PASSWORD}@db:5432/raleigh_repair"
+      BUSINESS_PHONE: "${BUSINESS_PHONE:-222-333-4444}"
+      BUSINESS_EMAIL: "${BUSINESS_EMAIL:-marvrepairs@shop.com}"
+    ports:
+      - "127.0.0.1:${LOCAL_WEB_PORT:-3001}:3000"
+    restart: unless-stopped
+
+volumes:
+  repair_data:

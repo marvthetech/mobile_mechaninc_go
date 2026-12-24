@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 224">
+  <defs>
+    <linearGradient id="gold" x1="0" y1=".2" x2="1" y2=".85" gradientUnits="objectBoundingBox">
+      <stop stop-color="#93621d"/><stop offset=".23" stop-color="#e3b640"/><stop offset=".4" stop-color="#fff1a4"/><stop offset=".58" stop-color="#c18c24"/><stop offset=".82" stop-color="#f6d976"/><stop offset="1" stop-color="#a97722"/>
+    </linearGradient>
+    <path id="tooth" d="M90 46l3-14h14l3 14z"/>
+  </defs>
+  <path d="M100 8C75 26 48 34 13 41v56c0 55 32 92 87 119 55-27 87-64 87-119V41c-35-7-62-15-87-33Z" fill="#0b192c" stroke="url(#gold)" stroke-width="9"/>
+  <g fill="url(#gold)">
+    <use href="#tooth"/><use href="#tooth" transform="rotate(45 100 93)"/><use href="#tooth" transform="rotate(-45 100 93)"/><use href="#tooth" transform="rotate(90 100 93)"/><use href="#tooth" transform="rotate(-90 100 93)"/>
+    <path d="M49 104a52 52 0 1 1 102 0l-12 8a40 40 0 1 0-78 0z"/>
+  </g>
+  <g fill="none" stroke="url(#gold)" stroke-width="4" stroke-linejoin="round">
+    <path d="M30 122h24l12 12h23m-49 7h18l11 10h20m-36 8h19l9 9h8m81-46h-24l-12 12h-23m49 7h-18l-11 10h-20m36 8h-19l-9 9h-8"/>
+    <circle cx="29" cy="122" r="4"/><circle cx="39" cy="141" r="4"/><circle cx="53" cy="159" r="4"/><circle cx="171" cy="122" r="4"/><circle cx="161" cy="141" r="4"/><circle cx="147" cy="159" r="4"/>
+  </g>
+  <path fill="url(#gold)" d="M87 65v26l13 10 13-10V65c19 11 20 33 9 47l-12 13v72l-10 8-10-8v-72l-12-13c-12-15-10-36 9-47Z"/>
+</svg>
