@@ -1001,14 +1001,25 @@ code {
 
 [hidden] { display: none !important; }
 
-body.landing-page {
-  zoom: 70%;
+/* Shared by the homepage and by the header on every page. */
+body {
   --landing-font-scale: 1.12;
   --landing-gutter: clamp(1.25rem, 4vw, 2rem);
+}
+
+/* The homepage zooms the whole body. Other pages zoom only the header, so the
+   logo and navigation keep the same size and position between pages. */
+body.landing-page,
+body:not(.landing-page) > header {
+  zoom: 70%;
+}
+
+body.landing-page {
   font-size: calc(1rem * var(--landing-font-scale));
 }
 
-.landing-page :is(.mast, .hero-inner, .service-section, footer) {
+body > header .mast,
+.landing-page :is(.hero-inner, .service-section, footer) {
   width: calc(100% - 2 * var(--landing-gutter));
 }
 
@@ -1016,20 +1027,20 @@ body.landing-page {
   text-align: left;
 }
 
-.landing-page .mast nav {
+body > header .mast nav {
   margin-inline-start: auto;
   justify-content: flex-end;
 }
 
-.landing-page .wordmark strong {
+body > header .wordmark strong {
   font-size: calc((1.15rem + 4px) * var(--landing-font-scale));
 }
 
-.landing-page .wordmark small {
+body > header .wordmark small {
   font-size: calc((.61rem + 4px) * var(--landing-font-scale));
 }
 
-.landing-page nav {
+body > header nav {
   font-size: calc((.9rem + 4px) * var(--landing-font-scale));
 }
 
