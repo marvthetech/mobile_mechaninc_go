@@ -38,8 +38,18 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: "postgresql://repair_web:${REPAIR_WEB_PASSWORD:?Set REPAIR_WEB_PASSWORD}@db:5432/raleigh_repair"
-      BUSINESS_PHONE: "${BUSINESS_PHONE:-222-333-4444}"
-      BUSINESS_EMAIL: "${BUSINESS_EMAIL:-marvrepairs@shop.com}"
+      BUSINESS_PHONE: "${BUSINESS_PHONE:?Set BUSINESS_PHONE}"
+      BUSINESS_EMAIL: "${BUSINESS_EMAIL:?Set BUSINESS_EMAIL}"
+      NOTIFICATIONS: "${NOTIFICATIONS:-email}"
+      NOTIFY_EMAIL: "${NOTIFY_EMAIL:-}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USERNAME: "${SMTP_USERNAME:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
+      # Safe because the port below is only reachable from this machine. The
+      # reverse proxy must set X-Forwarded-For; see README.md.
+      TRUST_PROXY: "true"
     ports:
       - "127.0.0.1:${LOCAL_WEB_PORT:-3001}:3000"
     restart: unless-stopped

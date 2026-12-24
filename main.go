@@ -15,6 +15,7 @@ import (
 	"net/mail"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -90,7 +91,7 @@ func (r *request) validate() map[string]string {
 	r.Email = strings.TrimSpace(r.Email)
 	address, err := mail.ParseAddress(r.Email)
 	_, domain, _ := strings.Cut(r.Email, "@")
-	if err != nil || address.Address != r.Email || len(r.Email) > 254 || !strings.Contains(domain, ".") {
+	if err != nil || address.Address != r.Email || len(r.Email) > 254 || strings.ContainsAny(r.Email, "\r\n\x00") || !strings.Contains(domain, ".") {
 		fields["email"] = "Enter a valid email address."
 	}
 	r.Phone = normalizePhone(r.Phone)
@@ -154,7 +155,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-func intake(save func(context.Context, request) (receipt, bool, error)) http.HandlerFunc {
+func intake(save func(context.Context, request) (receipt, bool, error), limit *limiter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if mediaType != "application/json" {
@@ -188,6 +189,12 @@ func intake(save func(context.Context, request) (receipt, bool, error)) http.Han
 			writeJSON(w, 422, map[string]any{"error": "Check the service and contact details.", "fields": fields})
 			return
 		}
+		// Only valid submissions count, so typing mistakes never lock anyone out.
+		if !limit.allow(r) {
+			w.Header().Set("Retry-After", strconv.Itoa(int(clientRefill.Seconds())))
+			writeJSON(w, 429, map[string]string{"error": "Too many requests. Please wait a few minutes, or call or email us instead."})
+			return
+		}
 
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
@@ -213,10 +220,24 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-func routes(save func(context.Context, request) (receipt, bool, error)) *http.ServeMux {
+// contact holds the business details shown to customers.
+type contact struct{ Phone, Email string }
+
+// loadContact has no fallback values: a wrong phone number on a live site
+// silently loses customers, so the server refuses to start instead.
+func loadContact() (contact, error) {
+	c := contact{env("BUSINESS_PHONE", ""), env("BUSINESS_EMAIL", "")}
+	if normalizePhone(c.Phone) == "" {
+		return c, errors.New("set BUSINESS_PHONE to a phone number such as (919) 555-0123")
+	}
+	if address, err := mail.ParseAddress(c.Email); err != nil || address.Address != c.Email {
+		return c, errors.New("set BUSINESS_EMAIL to an email address")
+	}
+	return c, nil
+}
+
+func routes(info contact, limit *limiter, save func(context.Context, request) (receipt, bool, error)) *http.ServeMux {
 	page := template.Must(template.ParseFS(assets, "page.html"))
-	phone := env("BUSINESS_PHONE", "222-333-4444")
-	email := env("BUSINESS_EMAIL", "marvrepairs@shop.com")
 
 	mux := http.NewServeMux()
 	render := func(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +249,7 @@ func routes(save func(context.Context, request) (receipt, bool, error)) *http.Se
 			Request                      bool
 			Selected, Phone, Email, Dial string
 			Services                     []service
-		}{r.URL.Path == "/request", selected, phone, email, dialMarks.ReplaceAllString(phone, ""), services}
+		}{r.URL.Path == "/request", selected, info.Phone, info.Email, dialMarks.ReplaceAllString(info.Phone, ""), services}
 		var html bytes.Buffer
 		if err := page.Execute(&html, data); err != nil {
 			log.Printf("Page render failed: %v", err)
@@ -240,7 +261,7 @@ func routes(save func(context.Context, request) (receipt, bool, error)) *http.Se
 	}
 	mux.HandleFunc("GET /{$}", render)
 	mux.HandleFunc("GET /request", render)
-	mux.HandleFunc("POST /api/v1/repair-requests", intake(save))
+	mux.HandleFunc("POST /api/v1/repair-requests", intake(save, limit))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
 	public, err := fs.Sub(assets, "public")
 	if err != nil {
@@ -265,6 +286,18 @@ func main() {
 	if databaseURL == "" {
 		log.Fatal("Set DATABASE_URL.")
 	}
+	// Check settings before connecting, so mistakes are reported immediately.
+	var info contact
+	var alerts *mailer
+	if mode == "serve" {
+		var err error
+		if info, err = loadContact(); err != nil {
+			log.Fatalf("Configuration error: %v", err)
+		}
+		if alerts, err = loadMailer(info.Email); err != nil {
+			log.Fatalf("Configuration error: %v", err)
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	db, err := pgxpool.New(ctx, databaseURL)
@@ -283,10 +316,24 @@ func main() {
 		log.Fatal("Unable to connect to PostgreSQL.")
 	}
 	cancel()
+
+	wake := make(chan struct{}, 1)
+	if alerts != nil {
+		go notifyLoop(context.Background(), db, alerts, wake)
+	} else {
+		log.Print("WARNING: NOTIFICATIONS=off. Requests are saved but nobody is told about them.")
+	}
 	server := &http.Server{
 		Addr: env("HTTP_ADDR", "127.0.0.1:3000"),
-		Handler: routes(func(ctx context.Context, in request) (receipt, bool, error) {
-			return saveRequest(ctx, db, in)
+		Handler: routes(info, newLimiter(env("TRUST_PROXY", "false") == "true"), func(ctx context.Context, in request) (receipt, bool, error) {
+			out, created, err := saveRequest(ctx, db, in)
+			if created {
+				select {
+				case wake <- struct{}{}:
+				default: // A wake-up is already pending.
+				}
+			}
+			return out, created, err
 		}),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
@@ -304,12 +351,19 @@ func migrate(ctx context.Context, db *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(714122611)"); err != nil {
 		return err
 	}
-	schema, err := assets.ReadFile("migrations/001_initial.sql")
+	// Every file runs each time, in name order, so each must be safe to repeat.
+	files, err := fs.Glob(assets, "migrations/*.sql")
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, string(schema)); err != nil {
-		return err
+	for _, name := range files {
+		schema, err := assets.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, string(schema)); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

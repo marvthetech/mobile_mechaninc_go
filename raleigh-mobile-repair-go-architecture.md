@@ -1,7 +1,7 @@
 # Raleigh Mobile Auto Repair
 ## Go application architecture and deployment guide
 
-The Go version serves the public website and handles service requests from a single executable. It uses Go HTML templates, plain CSS, vanilla JavaScript, and PostgreSQL. The homeowner or driver selects a service, submits vehicle and contact details, and receives a reference number. Marvin reviews the request and confirms availability separately.
+The Go version serves the public website and handles service requests from a single executable. It uses Go HTML templates, plain CSS, vanilla JavaScript, and PostgreSQL. The homeowner or driver selects a service, submits vehicle and contact details, and receives a reference number. Marvin is emailed the request, reviews it, and confirms availability separately.
 
 **Source package** [raleigh-mobile-repair-go.zip](https://chatgpt.com/library?file_id=libfile_7d863dd91d5c8191bd32d2ed112134d9&account_id=personal)
 
@@ -32,7 +32,7 @@ sequenceDiagram
 | Browser behavior | `public/request.js` handles pending state, form submission, errors, and receipt display. The browser calls the Go API on the same origin. |
 | HTTP and configuration | Go’s `net/http` handles routing and response codes. Business phone and email are read at startup from environment variables. |
 | Database | `pgxpool` connects to PostgreSQL. SQL uses bound parameters, and a unique index protects repeated submissions. |
-| Build and packaging | Go embeds the HTML, assets, and SQL in one binary. The module declares Go 1.24 and pins `pgx/v5` at 5.7.6. The Docker build uses Go 1.26 and runs the binary as a non-root user on Debian. |
+| Build and packaging | Go embeds the HTML, assets, and SQL in one binary. The module declares Go 1.26 and pins `pgx/v5` at 5.13.0. The Docker build uses Go 1.26 and runs the binary as a non-root user on Debian. |
 
 ## 2. Source map
 
@@ -43,11 +43,15 @@ sequenceDiagram
 | `public/site.css` | Responsive layout, typography, colors, and controls. |
 | `public/request.js` | Serializes form data, keeps a submission ID during retries, and renders the receipt or field errors. |
 | `public/brand-mark.svg` | Logo and favicon. |
+| `notify.go` | Emails each new request to the business and retries failed sends. |
+| `limit.go` | Limits how many requests each visitor and the whole site can submit. |
+| `main_test.go` | Tests for limits, configuration, email, and the alert queue. |
 | `migrations/001_initial.sql` | Creates or initializes the request schema, unique index, and runtime grants. |
+| `migrations/002_notifications.sql` | Adds alert tracking columns and the web role's permission to update only those columns. |
 | `docker/create-web-role.sql` | Creates the application database login during first initialization of the PostgreSQL volume. |
 | `Dockerfile` and `compose.yaml` | Build the database and Go images and define the service startup order. |
 | `go.mod` and `go.sum` | Declare dependencies and record module checksums. |
-| `.env.example` | Documents Compose variables and sample business contact values. |
+| `.env.example` | Documents Compose variables and notification settings. |
 
 ## 3. Local launch
 
@@ -67,7 +71,11 @@ if [ ! -e .env ]; then
     } > .env
   )
 fi
+```
 
+Before starting, edit `.env` and set `BUSINESS_PHONE` and `BUSINESS_EMAIL`. Then either fill in the `SMTP_*` values, or set `NOTIFICATIONS=off` for local development. The site refuses to start when these are missing.
+
+```sh
 docker compose up --build -d
 docker compose ps -a
 ```
@@ -82,12 +90,14 @@ For development without Docker, use a reachable PostgreSQL instance. Run `go run
 | --- | --- |
 | `db` | Runs PostgreSQL 16. The `pg_isready` health check gates migration startup. It stores data in the Compose-managed `repair_data` volume and exposes no host database port. |
 | `migrate` | Runs the Go binary with the `migrate` argument as `repair_owner`. It applies the embedded SQL inside a transaction with an advisory lock. Expected state is `Exited (0)`. |
-| `web` | Starts after migration succeeds and connects as `repair_web`. That role receives schema and enum usage plus `SELECT` and `INSERT` on the request table. |
+| `web` | Starts after migration succeeds and connects as `repair_web`. That role receives schema and enum usage plus `SELECT` and `INSERT` on the request table, and `UPDATE` on the alert tracking columns only. |
 
 | Variable | Purpose |
 | --- | --- |
 | `REPAIR_OWNER_PASSWORD`, `REPAIR_WEB_PASSWORD` | Separate local database credentials. The setup uses hex so the values can go into PostgreSQL URLs directly. Keep the deployed credentials with their volume. |
-| `BUSINESS_PHONE`, `BUSINESS_EMAIL` | Customer-facing contact information. Set the real values before deployment. Go reads them when it starts, so a container recreation applies changes without recompiling. |
+| `BUSINESS_PHONE`, `BUSINESS_EMAIL` | Customer-facing contact information. Required: the server will not start without them. Go reads them when it starts, so a container recreation applies changes without recompiling. |
+| `NOTIFICATIONS`, `NOTIFY_EMAIL`, `SMTP_*` | Email alerts for new requests. `NOTIFICATIONS` is `email` by default, or `off` for local development. See `.env.example`. |
+| `TRUST_PROXY` | Set to `true` in Compose. Reads the visitor address from the reverse proxy for spam limits. Defaults to `false` in a native run. |
 | `LOCAL_WEB_PORT` | Host loopback port. Defaults to 3001. |
 | `DATABASE_URL` | The PostgreSQL connection string supplied to each Go process. Compose builds it using the service name `db`. In a native run, set it explicitly. |
 | `HTTP_ADDR` | Go listener address. Defaults to `127.0.0.1:3000` in a native run. The image sets `0.0.0.0:3000` inside the container. |
@@ -125,6 +135,7 @@ All seven request fields are required by the Go API. A successful response conta
 | `413 Content Too Large` | The body exceeds 8 KiB. |
 | `415 Unsupported Media Type` | The endpoint requires `application/json`. |
 | `422 Unprocessable Content` | A field failed validation. The response includes a `fields` object with messages. |
+| `429 Too Many Requests` | The visitor or the site has reached its submission limit. |
 | `503 Service Unavailable` | The application could not save or retrieve the request. |
 
 ## 6. Code design and database behavior
@@ -154,4 +165,4 @@ The original Go package passed a Mac build, a Linux build, Docker Compose config
 
 On the KVM2, serve the application using the intended HTTPS hostname and keep PostgreSQL private. With a reverse proxy on the same host, route requests to the Go app’s loopback-published port. With a container-based proxy, attach the proxy to the appropriate network and route to the web service’s internal port 3000. Configure production credentials and real business contacts, retain the database volume, and verify one synthetic request end to end. HTTPS also lets the browser generate submission IDs on the public site.
 
-The application currently supports manual service intake. Automated email and SMS, scheduling, deposits, and a staff inbox remain separate features.
+The application currently supports manual service intake. New requests are emailed to the business. Customer confirmation emails, SMS, scheduling, deposits, and a staff inbox remain separate features.
