@@ -192,7 +192,7 @@ These files contain customer names, emails and phone numbers, so keep them priva
 **See recent requests**
 
 ```sh
-docker compose exec db psql -U repair_owner -d raleigh_repair -c "SELECT created_at, service_code, full_name, phone, email, vehicle, city FROM repair_requests ORDER BY created_at DESC LIMIT 20"
+docker compose exec db psql -U repair_owner -d raleigh_repair -c "SELECT created_at, service_code, full_name, phone, email, vehicle, city, details FROM repair_requests ORDER BY created_at DESC LIMIT 20"
 ```
 
 **Find requests whose alert was not sent.** Check this weekly at first. No rows means all is well.

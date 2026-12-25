@@ -38,6 +38,7 @@ type request struct {
 	Phone        string `json:"phone"`
 	Vehicle      string `json:"vehicle"`
 	City         string `json:"city"`
+	Details      string `json:"details"` // Optional
 }
 
 var (
@@ -73,6 +74,11 @@ func (r *request) validate() map[string]string {
 	check("fullName", "Name", &r.FullName, 100)
 	check("vehicle", "Vehicle", &r.Vehicle, 120)
 	check("city", "Service city", &r.City, 100)
+	// Details may be blank and may span several lines.
+	r.Details = strings.TrimSpace(strings.ReplaceAll(r.Details, "\r\n", "\n"))
+	if utf8.RuneCountInString(r.Details) > 1000 || strings.ContainsRune(r.Details, 0) {
+		fields["details"] = "Please keep the description under 1,000 characters."
+	}
 	r.Email = strings.TrimSpace(r.Email)
 	address, err := mail.ParseAddress(r.Email)
 	_, domain, _ := strings.Cut(r.Email, "@")
@@ -102,11 +108,11 @@ var errConflict = errors.New("submission ID already used for different details")
 func saveRequest(ctx context.Context, db *pgxpool.Pool, in request) (receipt, bool, error) {
 	var out receipt
 	err := db.QueryRow(ctx, `
-		INSERT INTO public.repair_requests (submission_id, service_code, full_name, email, phone, vehicle, city)
-		VALUES ($1::text::uuid, $2::text::public.service_code, $3, $4, $5, $6, $7)
+		INSERT INTO public.repair_requests (submission_id, service_code, full_name, email, phone, vehicle, city, details)
+		VALUES ($1::text::uuid, $2::text::public.service_code, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (submission_id) DO NOTHING
 		RETURNING id::text, created_at`,
-		in.SubmissionID, in.Service, in.FullName, in.Email, in.Phone, in.Vehicle, in.City,
+		in.SubmissionID, in.Service, in.FullName, in.Email, in.Phone, in.Vehicle, in.City, in.Details,
 	).Scan(&out.ID, &out.CreatedAt)
 	if err == nil {
 		out.CreatedAt = out.CreatedAt.UTC()
@@ -119,14 +125,15 @@ func saveRequest(ctx context.Context, db *pgxpool.Pool, in request) (receipt, bo
 	// A separate statement sees inserts committed by a concurrent retry.
 	var prior request
 	err = db.QueryRow(ctx, `
-		SELECT id::text, created_at, service_code::text, full_name, email, COALESCE(phone, ''), vehicle, city
+		SELECT id::text, created_at, service_code::text, full_name, email, COALESCE(phone, ''), vehicle, city, details
 		FROM public.repair_requests WHERE submission_id = $1::text::uuid`, in.SubmissionID,
-	).Scan(&out.ID, &out.CreatedAt, &prior.Service, &prior.FullName, &prior.Email, &prior.Phone, &prior.Vehicle, &prior.City)
+	).Scan(&out.ID, &out.CreatedAt, &prior.Service, &prior.FullName, &prior.Email, &prior.Phone, &prior.Vehicle, &prior.City, &prior.Details)
 	if err != nil {
 		return receipt{}, false, err
 	}
 	if prior.Service != in.Service || prior.FullName != in.FullName || prior.Email != in.Email ||
-		normalizePhone(prior.Phone) != in.Phone || prior.Vehicle != in.Vehicle || prior.City != in.City {
+		normalizePhone(prior.Phone) != in.Phone || prior.Vehicle != in.Vehicle || prior.City != in.City ||
+		prior.Details != in.Details {
 		return receipt{}, false, errConflict
 	}
 	out.CreatedAt = out.CreatedAt.UTC()
