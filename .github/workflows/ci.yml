@@ -1,0 +1,86 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The checks only need to read the code.
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: repair_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26" # Matches the Dockerfile.
+          check-latest: true
+      - name: Formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+      - name: Static checks
+        run: go vet ./...
+      - name: Create the restricted web role
+        env:
+          PGPASSWORD: ci-only
+        run: psql -h 127.0.0.1 -U postgres -d repair_test -c "CREATE ROLE repair_web LOGIN PASSWORD 'ci-only'"
+      - name: Tests
+        env:
+          TEST_OWNER_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/repair_test
+          TEST_WEB_DATABASE_URL: postgresql://repair_web:ci-only@127.0.0.1:5432/repair_test
+        run: go test -race -count=1 -v ./...
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      REPAIR_OWNER_PASSWORD: ci-owner
+      REPAIR_WEB_PASSWORD: ci-web
+      BUSINESS_PHONE: (919) 555-0123
+      BUSINESS_EMAIL: repair@example.com
+      NOTIFICATIONS: "off"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the site
+        run: docker compose up --build -d
+      - name: Submit a request, restart, and get the same receipt
+        run: |
+          site=http://localhost:3001
+          ready() { curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null "$site/healthz"; }
+          submit() {
+            curl -fsS "$site/api/v1/repair-requests" -H 'Content-Type: application/json' -d '{
+              "submissionId": "35ffc273-90df-44a9-a254-a375ecde7f95", "service": "brake_service",
+              "fullName": "CI", "email": "ci@example.com", "phone": "(919) 555-0123",
+              "vehicle": "2018 Honda", "city": "Raleigh"}'
+          }
+          ready
+          first=$(submit)
+          docker compose stop web
+          docker compose logs web | grep "Stopped cleanly"
+          docker compose start web
+          ready
+          second=$(submit)
+          echo "$first"
+          test "$first" = "$second"
+      - name: Show logs
+        if: failure()
+        run: docker compose ps -a; docker compose logs

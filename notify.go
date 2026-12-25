@@ -203,7 +203,8 @@ func notifyNext(ctx context.Context, db *pgxpool.Pool, send func(context.Context
 	if err := send(ctx, n); err != nil {
 		return true, fmt.Errorf("send alert for request %s: %w", n.ID, err)
 	}
-	doneCtx, cancelDone := context.WithTimeout(ctx, 5*time.Second)
+	// Record the result even if the server is stopping, or the alert would repeat.
+	doneCtx, cancelDone := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancelDone()
 	if _, err := db.Exec(doneCtx, `UPDATE public.repair_requests
 		SET notified_at = clock_timestamp() WHERE id = $1::text::uuid`, n.ID); err != nil {
@@ -218,7 +219,7 @@ func notifyLoop(ctx context.Context, db *pgxpool.Pool, m *mailer, wake <-chan st
 	ticker := time.NewTicker(notifyPoll)
 	defer ticker.Stop()
 	for {
-		for {
+		for ctx.Err() == nil {
 			found, err := notifyNext(ctx, db, m.send)
 			if err != nil {
 				log.Printf("Notification failed, will retry: %v", err)

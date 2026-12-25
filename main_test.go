@@ -250,6 +250,59 @@ func TestSendRefusesPlaintext(t *testing.T) {
 	}
 }
 
+func TestSecureHeaders(t *testing.T) {
+	handler := secureHeaders(routes(contact{"(919) 555-0100", "a@example.com"}, newLimiter(false), nil))
+	for _, path := range []string{"/", "/request", "/site.css", "/missing"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		for _, name := range []string{"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"} {
+			if w.Header().Get(name) == "" {
+				t.Errorf("%s: missing %s", path, name)
+			}
+		}
+	}
+}
+
+func TestShutdownFinishesOpenRequests(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-release
+		io.WriteString(w, "saved")
+	})}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	stopped, body := make(chan error, 1), make(chan string, 1)
+	go func() { stopped <- serve(ctx, server, listener) }()
+	go func() {
+		res, err := http.Get("http://" + listener.Addr().String())
+		if err != nil {
+			body <- err.Error()
+			return
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		body <- string(b)
+	}()
+	<-started
+	stop()
+	select {
+	case err := <-stopped:
+		t.Fatalf("stopped before the request finished: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if got := <-body; got != "saved" {
+		t.Errorf("open request got %q", got)
+	}
+	if err := <-stopped; err != nil {
+		t.Error(err)
+	}
+}
+
 // TestNotificationQueue needs an empty, disposable database. OWNER runs the
 // migration; WEB is the restricted role, which proves its grants are enough.
 func TestNotificationQueue(t *testing.T) {
@@ -316,9 +369,13 @@ func TestNotificationQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec("UPDATE repair_requests SET notify_after = now() WHERE notified_at IS NULL")
-	if found, err := notifyNext(ctx, web, send); !found || err != nil {
+	// Stopping the server mid-send must still record the alert as sent.
+	stopping, stop := context.WithCancel(ctx)
+	sendThenStop := func(ctx context.Context, n notification) error { defer stop(); return send(ctx, n) }
+	if found, err := notifyNext(stopping, web, sendThenStop); !found || err != nil {
 		t.Fatalf("retry failed: %v %v", found, err)
 	}
+	exec("UPDATE repair_requests SET notify_after = now() WHERE notified_at IS NULL")
 	if found, err := notifyNext(ctx, web, send); found || err != nil || len(sent) != 1 || sent[0] != "New" {
 		t.Fatalf("expected exactly one alert: %v %v %v", found, err, sent)
 	}

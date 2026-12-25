@@ -11,12 +11,15 @@ import (
 	"io/fs"
 	"log"
 	"mime"
+	"net"
 	"net/http"
 	"net/mail"
 	"os"
+	"os/signal"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -274,6 +277,43 @@ func routes(info contact, limit *limiter, save func(context.Context, request) (r
 	return mux
 }
 
+// secureHeaders tells browsers to load only this site's own files, never to
+// show the site inside another page, and not to guess file types.
+// HTTPS-only (HSTS) belongs in the reverse proxy, which owns the certificate.
+func secureHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; "+
+			"img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Compose allows 20 seconds to stop, which covers both of these in turn.
+const (
+	requestGrace = 10 * time.Second // For requests already in progress.
+	alertGrace   = 5 * time.Second  // For an email already being sent.
+)
+
+// serve runs until ctx ends, then refuses new connections and lets requests
+// already in progress finish.
+func serve(ctx context.Context, server *http.Server, listener net.Listener) error {
+	failed := make(chan error, 1)
+	go func() { failed <- server.Serve(listener) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	graceCtx, cancel := context.WithTimeout(context.Background(), requestGrace)
+	defer cancel()
+	return server.Shutdown(graceCtx)
+}
+
 func main() {
 	mode := "serve"
 	if len(os.Args) > 1 {
@@ -317,15 +357,24 @@ func main() {
 	}
 	cancel()
 
+	// Docker sends SIGTERM to stop the container; Ctrl+C sends an interrupt.
+	running, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	wake := make(chan struct{}, 1)
+	alertsDone := make(chan struct{})
 	if alerts != nil {
-		go notifyLoop(context.Background(), db, alerts, wake)
+		go func() {
+			defer close(alertsDone)
+			notifyLoop(running, db, alerts, wake)
+		}()
 	} else {
+		close(alertsDone)
 		log.Print("WARNING: NOTIFICATIONS=off. Requests are saved but nobody is told about them.")
 	}
 	server := &http.Server{
 		Addr: env("HTTP_ADDR", "127.0.0.1:3000"),
-		Handler: routes(info, newLimiter(env("TRUST_PROXY", "false") == "true"), func(ctx context.Context, in request) (receipt, bool, error) {
+		Handler: secureHeaders(routes(info, newLimiter(env("TRUST_PROXY", "false") == "true"), func(ctx context.Context, in request) (receipt, bool, error) {
 			out, created, err := saveRequest(ctx, db, in)
 			if created {
 				select {
@@ -334,12 +383,26 @@ func main() {
 				}
 			}
 			return out, created, err
-		}),
+		})),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 	}
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		log.Fatalf("Unable to listen: %v", err)
+	}
 	log.Printf("Listening on %s", server.Addr)
-	log.Fatal(server.ListenAndServe())
+	// A second signal during shutdown stops the program immediately.
+	context.AfterFunc(running, stop)
+	if err := serve(running, server, listener); err != nil {
+		log.Fatalf("Server stopped: %v", err)
+	}
+	select {
+	case <-alertsDone:
+	case <-time.After(alertGrace):
+		log.Print("An alert was still sending; it will be retried after restart.")
+	}
+	log.Print("Stopped cleanly.")
 }
 
 func migrate(ctx context.Context, db *pgxpool.Pool) error {

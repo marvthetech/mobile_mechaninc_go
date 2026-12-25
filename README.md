@@ -58,4 +58,8 @@ Compose sets `TRUST_PROXY=true`, so the reverse proxy must report the visitor's 
 
 ## Existing databases
 
-The migration targets the existing `public.repair_requests` table and can initialize a fresh PostgreSQL 16 database. If connecting this version to previously deployed data, back it up and check the migration against a restored copy before switching traffic. Use HTTPS when serving the form beyond localhost so the browser can generate submission IDs.
+The migration targets the existing `public.repair_requests` table and can initialize a fresh PostgreSQL 16 database. If connecting this version to previously deployed data, back it up and check the migration against a restored copy before switching traffic. Use HTTPS when serving the form beyond localhost, because it carries customer contact details.
+
+## Automatic checks
+
+GitHub runs `.github/workflows/ci.yml` on every pull request and on `main`. It checks formatting, runs the tests against PostgreSQL 16, scans for known vulnerabilities, and starts the Docker stack to submit a request and restart it.
