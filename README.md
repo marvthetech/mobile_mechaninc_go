@@ -2,6 +2,8 @@
 
 Go serves the homepage, request form, static assets and JSON API from one binary. The browser uses HTML, CSS and vanilla JavaScript. The included CSS is the compiled stylesheet from the existing site, so it carries forward the navy and gold palette, sticky header, current typography and responsive layout without a frontend build step.
 
+To put the site on a live server, follow [GO_LIVE.md](GO_LIVE.md).
+
 ## Run with Docker Compose
 
 From this folder, generate local database credentials once. Preserve `.env` with its matching database volume.
@@ -62,4 +64,4 @@ The migration targets the existing `public.repair_requests` table and can initia
 
 ## Automatic checks
 
-GitHub runs `.github/workflows/ci.yml` on every pull request and on `main`. It checks formatting, runs the tests against PostgreSQL 16, scans for known vulnerabilities, and starts the Docker stack to submit a request and restart it.
+GitHub runs `.github/workflows/ci.yml` on every pull request and on `main`. It checks formatting, runs the tests against PostgreSQL 16, scans for known vulnerabilities, and starts the Docker stack to submit a request, restart it, and try the live-server setup, including HTTPS, backup and restore.

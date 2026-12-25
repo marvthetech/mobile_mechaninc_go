@@ -81,6 +81,49 @@ jobs:
           second=$(submit)
           echo "$first"
           test "$first" = "$second"
+      - name: Live-server setup from GO_LIVE.md
+        env:
+          COMPOSE_FILE: compose.yaml:compose.production.yaml
+          SITE_DOMAIN: localhost # Caddy issues its own test certificate for this.
+        run: |
+          docker compose up -d
+          curl -fsSk --retry 20 --retry-delay 1 --retry-all-errors -D headers -o /dev/null https://localhost/healthz
+          grep -i '^strict-transport-security: max-age=31536000' headers
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost/request)" = https://localhost/request
+          test "$(curl -sk --resolve www.localhost:443:127.0.0.1 -o /dev/null -w '%{redirect_url}' https://www.localhost/request)" = https://localhost/request
+
+          # A visitor cannot dodge the spam limit by forging their address.
+          for i in 1 2 3 4 5 6; do
+            status=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/repair-requests \
+              -H 'Content-Type: application/json' -H "X-Forwarded-For: 203.0.113.$i" -d "{
+              \"submissionId\": \"$(cat /proc/sys/kernel/random/uuid)\", \"service\": \"tune_up\",
+              \"fullName\": \"CI\", \"email\": \"ci@example.com\", \"phone\": \"9195550123\",
+              \"vehicle\": \"2018 Honda\", \"city\": \"Raleigh\"}")
+            echo "request $i: $status"
+          done
+          test "$status" = 429
+      - name: Back up, check, lose data, and restore
+        env:
+          COMPOSE_FILE: compose.yaml:compose.production.yaml
+          SITE_DOMAIN: localhost
+        run: |
+          count() { docker compose exec -T db psql -U repair_owner -d raleigh_repair -qAt -c 'SELECT count(*) FROM repair_requests'; }
+          before=$(count)
+          test "$before" = 6
+          ./deploy/backup.sh
+          ./deploy/check-backup.sh | tee result
+          grep -q ': 6 requests' result
+          docker compose exec -T db psql -U repair_owner -d raleigh_repair -c 'DELETE FROM repair_requests'
+          docker compose stop web
+          docker compose exec -T db pg_restore -U repair_owner -d raleigh_repair --clean --if-exists --single-transaction < "$(ls ~/repair-backups/*.dump)"
+          docker compose up -d
+          test "$(count)" = "$before"
+          # The restricted account still works after a restore.
+          curl -fsSk --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null https://localhost/healthz
+          curl -fsSk https://localhost/api/v1/repair-requests -H 'Content-Type: application/json' -d '{
+            "submissionId": "35ffc273-90df-44a9-a254-a375ecde7f95", "service": "brake_service",
+            "fullName": "CI", "email": "ci@example.com", "phone": "(919) 555-0123",
+            "vehicle": "2018 Honda", "city": "Raleigh"}'
       - name: Show logs
         if: failure()
         run: docker compose ps -a; docker compose logs
