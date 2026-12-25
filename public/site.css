@@ -1001,16 +1001,16 @@ code {
 
 [hidden] { display: none !important; }
 
-/* Shared by the homepage and by the header on every page. */
+/* Shared by the homepage and by the header and footer on every page. */
 body {
   --landing-font-scale: 1.12;
   --landing-gutter: clamp(1.25rem, 4vw, 2rem);
 }
 
-/* The homepage zooms the whole body. Other pages zoom only the header, so the
-   logo and navigation keep the same size and position between pages. */
+/* The homepage zooms the whole body. Other pages zoom only the header and
+   footer, so both keep the same size and alignment between pages. */
 body.landing-page,
-body:not(.landing-page) > header {
+body:not(.landing-page) > :is(header, footer) {
   zoom: 70%;
 }
 
@@ -1019,7 +1019,8 @@ body.landing-page {
 }
 
 body > header .mast,
-.landing-page :is(.hero-inner, .service-section, footer) {
+body > footer.wrap,
+.landing-page :is(.hero-inner, .service-section) {
   width: calc(100% - 2 * var(--landing-gutter));
 }
 
@@ -1077,6 +1078,6 @@ body > header nav {
 }
 
 .landing-page .service-grid p,
-.landing-page footer {
+body > footer {
   font-size: calc((1rem + 4px) * var(--landing-font-scale));
 }
