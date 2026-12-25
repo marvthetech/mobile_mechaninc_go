@@ -6,6 +6,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
+	"html"
 	"io"
 	"mime/quotedprintable"
 	"net"
@@ -229,7 +231,7 @@ func TestSendOverTLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	if msg.Header.Get("Bcc") != "" || msg.Header.Get("Reply-To") != "<jose@example.com>" ||
-		msg.Header.Get("Subject") != "New repair request: Tune-Ups" {
+		msg.Header.Get("Subject") != "New repair request: Tune-Ups & Engine Maintenance" {
 		t.Errorf("headers: %v", msg.Header)
 	}
 	body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
@@ -260,6 +262,45 @@ func TestSecureHeaders(t *testing.T) {
 				t.Errorf("%s: missing %s", path, name)
 			}
 		}
+	}
+}
+
+func TestServicePages(t *testing.T) {
+	handler := routes(contact{"(919) 555-0100", "a@example.com"}, newLimiter(false), nil)
+	get := func(path string) (int, string) {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w.Code, html.UnescapeString(w.Body.String())
+	}
+	_, home := get("/")
+	codes, slugs := map[string]bool{}, map[string]bool{}
+	for _, s := range services {
+		if codes[s.Code] || slugs[s.Slug] {
+			t.Errorf("%s: duplicate code or slug", s.Name)
+		}
+		codes[s.Code], slugs[s.Slug] = true, true
+		if !strings.Contains(home, `href="/services/`+s.Slug+`"`) {
+			t.Errorf("homepage does not link to %s", s.Slug)
+		}
+		status, body := get("/services/" + s.Slug)
+		if status != 200 {
+			t.Errorf("%s: status %d", s.Slug, status)
+		}
+		want := append([]string{s.Name + " | ", s.Detail, `href="/request?service=` + s.Code + `"`}, s.Signs...)
+		for _, item := range s.Included {
+			want = append(want, item.Name, item.Detail)
+		}
+		for _, text := range want {
+			if !strings.Contains(body, text) {
+				t.Errorf("%s: missing %q", s.Slug, text)
+			}
+		}
+		if _, form := get("/request?service=" + s.Code); !strings.Contains(form, `value="`+s.Code+`" selected`) {
+			t.Errorf("%s is not preselected on the form", s.Code)
+		}
+	}
+	if status, _ := get("/services/unknown"); status != 404 {
+		t.Errorf("unknown service: status %d", status)
 	}
 }
 
@@ -381,5 +422,14 @@ func TestNotificationQueue(t *testing.T) {
 	}
 	if _, err := web.Exec(ctx, "UPDATE repair_requests SET email = 'x@example.com'"); err == nil {
 		t.Fatal("web role can change customer details")
+	}
+
+	// The database accepts every service the form offers.
+	for i, item := range services {
+		in.SubmissionID = fmt.Sprintf("35ffc273-90df-44a9-a254-a375ecde7f%02d", i)
+		in.Service = item.Code
+		if _, created, err := saveRequest(ctx, web, in); !created || err != nil {
+			t.Errorf("%s: %v %v", item.Code, created, err)
+		}
 	}
 }

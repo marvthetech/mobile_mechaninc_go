@@ -72,15 +72,6 @@ type notification struct {
 	request
 }
 
-func serviceName(code string) string {
-	for _, item := range services {
-		if item.Code == code {
-			return item.Name
-		}
-	}
-	return code
-}
-
 // message builds the email. Customer text appears only in the encoded body and
 // in a formatted Reply-To address, so it cannot add headers.
 func (m *mailer) message(n notification, now time.Time) ([]byte, error) {
