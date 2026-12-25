@@ -45,6 +45,7 @@ sequenceDiagram
 | `public/brand-mark.svg` | Logo and favicon. |
 | `notify.go` | Emails each new request to the business and retries failed sends. |
 | `limit.go` | Limits how many requests each visitor and the whole site can submit. |
+| `.github/workflows/ci.yml` | Runs the automatic checks on GitHub. |
 | `main_test.go` | Tests for limits, configuration, email, and the alert queue. |
 | `migrations/001_initial.sql` | Creates or initializes the request schema, unique index, and runtime grants. |
 | `migrations/002_notifications.sql` | Adds alert tracking columns and the web role's permission to update only those columns. |
@@ -141,7 +142,7 @@ All seven request fields are required by the Go API. A successful response conta
 ## 6. Code design and database behavior
 
 1. **Render the form.** The Go service catalog supplies the homepage cards and form options. The four codes are `brake_service`, `tune_up`, `basic_engine_repair`, and `pre_purchase_inspection`.
-2. **Create a submission ID.** The browser generates a UUID with `crypto.randomUUID()` and keeps it in memory while the form is open. An unchanged retry reuses the ID. Editing the payload or reloading can produce a new ID.
+2. **Create a submission ID.** The browser generates a random UUID and keeps it in memory while the form is open. An unchanged retry reuses the ID. Editing the payload or reloading can produce a new ID.
 3. **Validate at the API boundary.** HTML provides immediate feedback. Go validates the JSON and UUID, checks the service code and email, trims text, and applies field limits. Go converts North American numbers such as `(919) 555-0123` to `+19195550123`. This is a format check. The app uses a five-second context for persistence.
 4. **Save once per submission ID.** PostgreSQL enforces uniqueness on `submission_id`. Go runs `INSERT ... ON CONFLICT DO NOTHING RETURNING ...`. When no row is inserted, a separate query retrieves the existing row and compares its details. It normalizes the stored phone before comparing, so earlier formatted numbers can match an equivalent retry.
 5. **Return the receipt.** The browser displays the saved record’s ID and the manual follow-up message. It inserts values using `textContent`.
@@ -163,6 +164,8 @@ The original Go package passed a Mac build, a Linux build, Docker Compose config
 
 ## 8. Hostinger deployment
 
-On the KVM2, serve the application using the intended HTTPS hostname and keep PostgreSQL private. With a reverse proxy on the same host, route requests to the Go app’s loopback-published port. With a container-based proxy, attach the proxy to the appropriate network and route to the web service’s internal port 3000. Configure production credentials and real business contacts, retain the database volume, and verify one synthetic request end to end. HTTPS also lets the browser generate submission IDs on the public site.
+On the KVM2, serve the application using the intended HTTPS hostname and keep PostgreSQL private. With a reverse proxy on the same host, route requests to the Go app’s loopback-published port. With a container-based proxy, attach the proxy to the appropriate network and route to the web service’s internal port 3000. Configure production credentials and real business contacts, retain the database volume, and verify one synthetic request end to end. HTTPS protects the contact details customers submit. Set the `Strict-Transport-Security` header in the proxy; the app sets the other security headers.
+
+On a stop or restart, the app refuses new connections, gives open requests up to 10 seconds and an alert being sent up to 5 more, then exits. Unsent alerts are picked up after the restart.
 
 The application currently supports manual service intake. New requests are emailed to the business. Customer confirmation emails, SMS, scheduling, deposits, and a staff inbox remain separate features.

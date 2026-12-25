@@ -50,6 +50,8 @@ services:
       # Safe because the port below is only reachable from this machine. The
       # reverse proxy must set X-Forwarded-For; see README.md.
       TRUST_PROXY: "true"
+    # Time to finish open requests and any alert being sent before a restart.
+    stop_grace_period: 20s
     ports:
       - "127.0.0.1:${LOCAL_WEB_PORT:-3001}:3000"
     restart: unless-stopped
