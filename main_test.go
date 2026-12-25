@@ -211,7 +211,8 @@ func testMailer(port string) *mailer {
 func testNotification() notification {
 	return notification{receipt{"3f908cb7-e5fd-4f1a-b108-c28b41afa2ab", time.Now()},
 		request{Service: "tune_up", FullName: "José\r\nBcc: evil@example.com", Email: "jose@example.com",
-			Phone: "+19195550123", Vehicle: "2018 Honda", City: "Raleigh"}}
+			Phone: "+19195550123", Vehicle: "2018 Honda", City: "Raleigh",
+			Details: "Grinds when I brake.\nPhone: 555"}}
 }
 
 func TestSendOverTLS(t *testing.T) {
@@ -235,7 +236,8 @@ func TestSendOverTLS(t *testing.T) {
 		t.Errorf("headers: %v", msg.Header)
 	}
 	body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
-	for _, want := range []string{"Name: José Bcc: evil@example.com\r\n", "Phone: +19195550123", "Vehicle: 2018 Honda"} {
+	for _, want := range []string{"Name: José Bcc: evil@example.com\r\n", "Phone: +19195550123", "Vehicle: 2018 Honda",
+		"What's going on:\r\n  Grinds when I brake.\r\n  Phone: 555\r\n"} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("body is missing %q:\n%s", want, body)
 		}
@@ -261,6 +263,26 @@ func TestSecureHeaders(t *testing.T) {
 			if w.Header().Get(name) == "" {
 				t.Errorf("%s: missing %s", path, name)
 			}
+		}
+	}
+}
+
+func TestDetailsValidation(t *testing.T) {
+	for _, tc := range []struct {
+		details, want string
+		valid         bool
+	}{
+		{"", "", true},
+		{"  \r\n ", "", true},
+		{" line one\r\nline two ", "line one\nline two", true},
+		{strings.Repeat("é", 1000), strings.Repeat("é", 1000), true},
+		{strings.Repeat("x", 1001), strings.Repeat("x", 1001), false},
+		{"bad\x00", "bad\x00", false},
+	} {
+		in := request{Details: tc.details}
+		_, failed := in.validate()["details"]
+		if failed == tc.valid || in.Details != tc.want {
+			t.Errorf("%.20q: rejected %v, stored %.20q", tc.details, failed, in.Details)
 		}
 	}
 }
@@ -388,15 +410,24 @@ func TestNotificationQueue(t *testing.T) {
 		if fail {
 			return errors.New("mail server down")
 		}
-		sent = append(sent, n.FullName)
+		sent = append(sent, n.FullName+": "+n.Details)
 		return nil
 	}
 	if found, err := notifyNext(ctx, web, send); found || err != nil {
 		t.Fatalf("old request should not be announced: %v %v", found, err)
 	}
-	in := request{"35ffc273-90df-44a9-a254-a375ecde7f95", "tune_up", "New", "new@example.com", "+19195550123", "Car", "Raleigh"}
+	in := request{"35ffc273-90df-44a9-a254-a375ecde7f95", "tune_up", "New", "new@example.com", "+19195550123", "Car", "Raleigh", "It clunks"}
 	if _, created, err := saveRequest(ctx, web, in); !created || err != nil {
 		t.Fatal(created, err)
+	}
+	// The same request is recognised; a changed description is not the same request.
+	if _, created, err := saveRequest(ctx, web, in); created || err != nil {
+		t.Fatalf("retry: %v %v", created, err)
+	}
+	changed := in
+	changed.Details = "It squeaks"
+	if _, _, err := saveRequest(ctx, web, changed); !errors.Is(err, errConflict) {
+		t.Fatalf("changed details: %v", err)
 	}
 	if found, err := notifyNext(ctx, web, send); !found || err == nil {
 		t.Fatalf("expected a failed send: %v %v", found, err)
@@ -417,7 +448,7 @@ func TestNotificationQueue(t *testing.T) {
 		t.Fatalf("retry failed: %v %v", found, err)
 	}
 	exec("UPDATE repair_requests SET notify_after = now() WHERE notified_at IS NULL")
-	if found, err := notifyNext(ctx, web, send); found || err != nil || len(sent) != 1 || sent[0] != "New" {
+	if found, err := notifyNext(ctx, web, send); found || err != nil || len(sent) != 1 || sent[0] != "New: It clunks" {
 		t.Fatalf("expected exactly one alert: %v %v %v", found, err, sent)
 	}
 	if _, err := web.Exec(ctx, "UPDATE repair_requests SET email = 'x@example.com'"); err == nil {

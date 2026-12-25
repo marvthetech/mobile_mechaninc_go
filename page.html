@@ -31,6 +31,8 @@
           {{range .Services}}<option value="{{.Code}}" {{if eq $.Selected .Code}}selected{{end}}>{{.Name}}</option>{{end}}
         </select></label>
         <label>Vehicle year, make, and model<input name="vehicle" maxlength="120" required placeholder="2018 Honda Accord"></label>
+        <label>What’s going on with your vehicle? (optional)<textarea name="details" rows="4" maxlength="1000"
+          placeholder="For example: grinding noise when I brake, started last week"></textarea></label>
         <label>Service city<input name="city" autocomplete="address-level2" maxlength="100" required></label>
         <label>Full name<input name="fullName" autocomplete="name" maxlength="100" required></label>
         <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>

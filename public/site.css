@@ -886,7 +886,7 @@ label {
   color: rgb(255 255 255 / var(--tw-text-opacity, 1));
 }
 
-input,select {
+input,select,textarea {
   display: block;
   width: 100%;
   border-radius: 0.25rem;

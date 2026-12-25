@@ -93,11 +93,17 @@ func (m *mailer) message(n notification, now time.Time) ([]byte, error) {
 		fmt.Fprintf(&out, "%s: %s\r\n", h[0], h[1])
 	}
 	out.WriteString("\r\n")
+	details := n.Details
+	if details == "" {
+		details = "(left blank)"
+	}
+	// Indent every line so the customer's text cannot pass for our own fields.
+	details = "  " + strings.ReplaceAll(details, "\n", "\r\n  ")
 	body := quotedprintable.NewWriter(&out)
 	fmt.Fprintf(body, "A new service request was submitted on the website.\r\n\r\n"+
-		"Service: %s\r\nVehicle: %s\r\nCity: %s\r\n\r\nName: %s\r\nPhone: %s\r\nEmail: %s\r\n\r\n"+
+		"Service: %s\r\nVehicle: %s\r\nCity: %s\r\n\r\nWhat's going on:\r\n%s\r\n\r\nName: %s\r\nPhone: %s\r\nEmail: %s\r\n\r\n"+
 		"Received: %s\r\nReference: %s\r\n\r\nReply to this email to answer the customer.\r\n",
-		serviceName(n.Service), oneLine(n.Vehicle), oneLine(n.City), oneLine(n.FullName),
+		serviceName(n.Service), oneLine(n.Vehicle), oneLine(n.City), details, oneLine(n.FullName),
 		n.Phone, n.Email, n.CreatedAt.UTC().Format("Mon, 2 Jan 2006 15:04 UTC"), n.ID)
 	if err := body.Close(); err != nil {
 		return nil, err
@@ -183,8 +189,8 @@ func notifyNext(ctx context.Context, db *pgxpool.Pool, send func(context.Context
 			SELECT id FROM public.repair_requests
 			WHERE notified_at IS NULL AND notify_after <= clock_timestamp()
 			ORDER BY notify_after LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id::text, created_at, service_code::text, full_name, email, COALESCE(phone, ''), vehicle, city`,
-	).Scan(&n.ID, &n.CreatedAt, &n.Service, &n.FullName, &n.Email, &n.Phone, &n.Vehicle, &n.City)
+		RETURNING id::text, created_at, service_code::text, full_name, email, COALESCE(phone, ''), vehicle, city, details`,
+	).Scan(&n.ID, &n.CreatedAt, &n.Service, &n.FullName, &n.Email, &n.Phone, &n.Vehicle, &n.City, &n.Details)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

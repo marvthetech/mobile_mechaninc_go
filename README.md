@@ -42,7 +42,7 @@ All service wording is in `catalog.go`. Edit it and rebuild with `docker compose
 
 ## Intake behavior
 
-The request form posts the existing camelCase payload to `POST /api/v1/repair-requests`. The Go API requires a phone, accepts North American formatting, and stores the number as `+1` followed by ten digits. The first submission returns 201 and a receipt. An identical retry returns 200 with the same receipt. Different details with the same submission ID return 409. Invalid fields return 422 and field-specific messages. Existing rows can still have a NULL phone.
+The request form posts the existing camelCase payload to `POST /api/v1/repair-requests`. The Go API requires a phone, accepts North American formatting, and stores the number as `+1` followed by ten digits. The first submission returns 201 and a receipt. An identical retry returns 200 with the same receipt. Different details with the same submission ID return 409. The optional `details` field holds up to 1,000 characters. Invalid fields return 422 and field-specific messages. Existing rows can still have a NULL phone.
 
 ## New request alerts
 

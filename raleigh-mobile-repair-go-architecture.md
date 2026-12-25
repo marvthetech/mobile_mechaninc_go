@@ -49,6 +49,7 @@ sequenceDiagram
 | `.github/workflows/ci.yml` | Runs the automatic checks on GitHub. |
 | `main_test.go` | Tests for limits, configuration, email, and the alert queue. |
 | `migrations/001_initial.sql` | Creates or initializes the request schema, unique index, and runtime grants. |
+| `migrations/004_request_details.sql` | Adds the customer's description of the problem. |
 | `migrations/003_service_categories.sql` | Adds the service category codes. |
 | `migrations/002_notifications.sql` | Adds alert tracking columns and the web role's permission to update only those columns. |
 | `docker/create-web-role.sql` | Creates the application database login during first initialization of the PostgreSQL volume. |
@@ -119,7 +120,7 @@ For development without Docker, use a reachable PostgreSQL instance. Run `go run
 | `GET /healthz` | Returns `204` to indicate the HTTP process is responding. Use an intake check to verify persistence. |
 | `GET /site.css`, `GET /request.js`, `GET /brand-mark.svg` | Serves the embedded frontend assets. |
 
-All seven request fields are required by the Go API. A successful response contains `id` and `createdAt`. The first is the customer-facing reference and the second is a UTC timestamp.
+Every field is required by the Go API except `details`, which holds up to 1,000 characters. A successful response contains `id` and `createdAt`. The first is the customer-facing reference and the second is a UTC timestamp.
 
 ```json
 {
@@ -129,7 +130,8 @@ All seven request fields are required by the Go API. A successful response conta
   "email": "customer@example.com",
   "phone": "(919) 555-0123",
   "vehicle": "2018 Honda Accord",
-  "city": "Raleigh"
+  "city": "Raleigh",
+  "details": "Grinding noise when I brake, started last week"
 }
 ```
 
@@ -153,7 +155,7 @@ All seven request fields are required by the Go API. A successful response conta
 4. **Save once per submission ID.** PostgreSQL enforces uniqueness on `submission_id`. Go runs `INSERT ... ON CONFLICT DO NOTHING RETURNING ...`. When no row is inserted, a separate query retrieves the existing row and compares its details. It normalizes the stored phone before comparing, so earlier formatted numbers can match an equivalent retry.
 5. **Return the receipt.** The browser displays the saved record’s ID and the manual follow-up message. It inserts values using `textContent`.
 
-The table is `public.repair_requests`. It stores a database-generated UUID, the browser’s submission UUID, the service enum, contact details, vehicle, city, and creation timestamp. The phone column stays nullable for existing rows. The Go API requires it for new submissions. The migration can prepare a fresh database or run against the compatible table from the previous application. Its conditional DDL initializes the expected objects. For an existing database, verify the schema and test the migration against a restored copy before switching traffic.
+The table is `public.repair_requests`. It stores a database-generated UUID, the browser’s submission UUID, the service enum, contact details, vehicle, city, description, and creation timestamp. The phone column stays nullable for existing rows. The Go API requires it for new submissions. The migration can prepare a fresh database or run against the compatible table from the previous application. Its conditional DDL initializes the expected objects. For an existing database, verify the schema and test the migration against a restored copy before switching traffic.
 
 ## 7. Operation and release verification
 
