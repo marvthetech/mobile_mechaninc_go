@@ -50,6 +50,9 @@ sequenceDiagram
 | `migrations/001_initial.sql` | Creates or initializes the request schema, unique index, and runtime grants. |
 | `migrations/002_notifications.sql` | Adds alert tracking columns and the web role's permission to update only those columns. |
 | `docker/create-web-role.sql` | Creates the application database login during first initialization of the PostgreSQL volume. |
+| `GO_LIVE.md` | Step-by-step guide for the live server. |
+| `compose.production.yaml` and `deploy/Caddyfile` | HTTPS and log limits for the live server. |
+| `deploy/backup.sh` and `deploy/check-backup.sh` | Back up the database, and prove a backup restores. |
 | `Dockerfile` and `compose.yaml` | Build the database and Go images and define the service startup order. |
 | `go.mod` and `go.sum` | Declare dependencies and record module checksums. |
 | `.env.example` | Documents Compose variables and notification settings. |
@@ -163,6 +166,8 @@ The table is `public.repair_requests`. It stores a database-generated UUID, the 
 The original Go package passed a Mac build, a Linux build, Docker Compose configuration validation, and an intake test against an embedded PostgreSQL instance. The intake test covered the migration, saved and normalized phone numbers, identical retries, and conflicting retries. Startup of the actual Docker containers and visual comparison in a browser remained pending at handoff.
 
 ## 8. Hostinger deployment
+
+[GO_LIVE.md](GO_LIVE.md) has the full steps. `compose.production.yaml` adds a Caddy container that handles HTTPS and forwards to the app. The rest of this section covers using a different proxy.
 
 On the KVM2, serve the application using the intended HTTPS hostname and keep PostgreSQL private. With a reverse proxy on the same host, route requests to the Go app’s loopback-published port. With a container-based proxy, attach the proxy to the appropriate network and route to the web service’s internal port 3000. Configure production credentials and real business contacts, retain the database volume, and verify one synthetic request end to end. HTTPS protects the contact details customers submit. Set the `Strict-Transport-Security` header in the proxy; the app sets the other security headers.
 

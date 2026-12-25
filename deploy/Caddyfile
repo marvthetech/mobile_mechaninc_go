@@ -1,0 +1,16 @@
+# Caddy gets and renews the HTTPS certificates by itself, and sends http://
+# visitors to https://.
+{
+	admin off
+}
+
+{$SITE_DOMAIN} {
+	# Browsers that have visited once will only use HTTPS from then on.
+	header Strict-Transport-Security "max-age=31536000"
+	encode gzip
+	reverse_proxy 127.0.0.1:{$LOCAL_WEB_PORT}
+}
+
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}

@@ -1,0 +1,31 @@
+# Added on the live server only, by COMPOSE_FILE in .env. See GO_LIVE.md.
+x-logging: &logging
+  # Without a limit, logs grow until the disk is full.
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  db:
+    logging: *logging
+
+  web:
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    # Host networking lets Caddy see each visitor's real address, which the
+    # spam limits need, and reach the site's private port.
+    network_mode: host
+    environment:
+      SITE_DOMAIN: "${SITE_DOMAIN:?Set SITE_DOMAIN}"
+      LOCAL_WEB_PORT: "${LOCAL_WEB_PORT:-3001}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # Holds the HTTPS certificates.
+    depends_on:
+      - web
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
