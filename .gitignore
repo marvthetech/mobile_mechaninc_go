@@ -1,0 +1,9 @@
+# Local credentials and customer data must never be committed.
+.env
+.env.*
+!.env.example
+*.dump
+
+# Local build output
+/repair
+/raleigh-mobile-repair

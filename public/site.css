@@ -1001,14 +1001,26 @@ code {
 
 [hidden] { display: none !important; }
 
-body.landing-page {
-  zoom: 70%;
+/* Shared by the homepage and by the header and footer on every page. */
+body {
   --landing-font-scale: 1.12;
   --landing-gutter: clamp(1.25rem, 4vw, 2rem);
+}
+
+/* The homepage zooms the whole body. Other pages zoom only the header and
+   footer, so both keep the same size and alignment between pages. */
+body.landing-page,
+body:not(.landing-page) > :is(header, footer) {
+  zoom: 70%;
+}
+
+body.landing-page {
   font-size: calc(1rem * var(--landing-font-scale));
 }
 
-.landing-page :is(.mast, .hero-inner, .service-section, footer) {
+body > header .mast,
+body > footer.wrap,
+.landing-page :is(.hero-inner, .service-section) {
   width: calc(100% - 2 * var(--landing-gutter));
 }
 
@@ -1016,20 +1028,20 @@ body.landing-page {
   text-align: left;
 }
 
-.landing-page .mast nav {
+body > header .mast nav {
   margin-inline-start: auto;
   justify-content: flex-end;
 }
 
-.landing-page .wordmark strong {
+body > header .wordmark strong {
   font-size: calc((1.15rem + 4px) * var(--landing-font-scale));
 }
 
-.landing-page .wordmark small {
+body > header .wordmark small {
   font-size: calc((.61rem + 4px) * var(--landing-font-scale));
 }
 
-.landing-page nav {
+body > header nav {
   font-size: calc((.9rem + 4px) * var(--landing-font-scale));
 }
 
@@ -1066,6 +1078,6 @@ body.landing-page {
 }
 
 .landing-page .service-grid p,
-.landing-page footer {
+body > footer {
   font-size: calc((1rem + 4px) * var(--landing-font-scale));
 }

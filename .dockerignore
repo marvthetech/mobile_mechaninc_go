@@ -1,0 +1,6 @@
+# Keep credentials, backups and history out of the Docker build context.
+.git
+.env
+.env.*
+*.dump
+*.md

@@ -17,6 +17,11 @@ umask 077
     sed '/^REPAIR_.*_PASSWORD=/d' .env.example
   } > .env
 )
+```
+
+Before starting, edit `.env` and set `BUSINESS_PHONE` and `BUSINESS_EMAIL`. Then either fill in the `SMTP_*` values, or set `NOTIFICATIONS=off` for local development. The site refuses to start when these are missing.
+
+```sh
 docker compose up --build -d
 docker compose ps -a
 ```
@@ -25,10 +30,32 @@ Open [the request form](http://localhost:3001/request). The migration task exits
 
 ## Run with Go and PostgreSQL
 
-Set `DATABASE_URL` to a PostgreSQL connection. Use an owner connection for `go run . migrate`. For `go run .`, use a web connection with schema usage and SELECT and INSERT on `public.repair_requests`. The server listens on `127.0.0.1:3000` by default. Set `HTTP_ADDR` to change it. Set `BUSINESS_PHONE` and `BUSINESS_EMAIL` before starting the server to use real contact details.
+Set `DATABASE_URL` to a PostgreSQL connection. Use an owner connection for `go run . migrate`. For `go run .`, use a web connection with schema usage and SELECT and INSERT on `public.repair_requests`. The server listens on `127.0.0.1:3000` by default. Set `HTTP_ADDR` to change it. `BUSINESS_PHONE`, `BUSINESS_EMAIL` and the notification settings listed in `.env.example` are required for the server, but not for `migrate`. Go does not read `.env` itself, so export the values first.
+
+Run the tests with `go test ./...`. The database test is skipped unless `TEST_OWNER_DATABASE_URL` and `TEST_WEB_DATABASE_URL` point to an empty, disposable database that already has a `repair_web` role.
 
 ## Intake behavior
 
-The request form posts the existing camelCase payload to `POST /api/v1/repair-requests`. The Go API requires a phone, accepts North American formatting, and stores the number as `+1` followed by ten digits. The first submission returns 201 and a receipt. An identical retry returns 200 with the same receipt. Different details with the same submission ID return 409. Invalid fields return 422 and field-specific messages. Existing rows can still have a NULL phone. Follow-up remains manual.
+The request form posts the existing camelCase payload to `POST /api/v1/repair-requests`. The Go API requires a phone, accepts North American formatting, and stores the number as `+1` followed by ten digits. The first submission returns 201 and a receipt. An identical retry returns 200 with the same receipt. Different details with the same submission ID return 409. Invalid fields return 422 and field-specific messages. Existing rows can still have a NULL phone.
+
+## New request alerts
+
+Each new request is emailed to `NOTIFY_EMAIL`, or to `BUSINESS_EMAIL` when that is blank. Replying to the alert writes to the customer. The request is saved first, so a mail outage never loses it: failed sends are logged and retried after 1 minute, doubling to once an hour, including after a restart. In rare cases an alert can arrive twice. Requests saved before this feature was installed are not emailed.
+
+The mail connection must be encrypted. Port 465 uses TLS, and other ports require STARTTLS. Many providers need an app password rather than your normal one. Providers that only allow OAuth sign-in will not work.
+
+To list requests whose alert has not been sent:
+
+```sh
+docker compose exec db psql -U repair_owner -d raleigh_repair -c "SELECT id, created_at, notify_attempts FROM repair_requests WHERE notified_at IS NULL"
+```
+
+## Spam limits
+
+Each visitor can send 5 requests at once, then one every 2 minutes. The whole site accepts 60 at once, then one every 30 seconds. Extra requests get a 429 response and a message to call or email. The counts are kept in memory, so they reset on restart. This slows abuse but is not a CAPTCHA.
+
+Compose sets `TRUST_PROXY=true`, so the reverse proxy must report the visitor's address. Caddy does this by default. For nginx, add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. Without it, all visitors share one limit. Only enable `TRUST_PROXY` when visitors cannot reach the app directly. If a CDN sits in front of the proxy, configure the proxy to pass on the visitor's real address.
+
+## Existing databases
 
 The migration targets the existing `public.repair_requests` table and can initialize a fresh PostgreSQL 16 database. If connecting this version to previously deployed data, back it up and check the migration against a restored copy before switching traffic. Use HTTPS when serving the form beyond localhost so the browser can generate submission IDs.

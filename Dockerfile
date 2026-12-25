@@ -5,7 +5,7 @@ FROM golang:1.26-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY main.go page.html ./
+COPY *.go page.html ./
 COPY migrations/ migrations/
 COPY public/ public/
 RUN CGO_ENABLED=0 go build -trimpath -o /repair .
