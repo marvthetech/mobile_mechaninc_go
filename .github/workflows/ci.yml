@@ -86,6 +86,10 @@ jobs:
           COMPOSE_FILE: compose.yaml:compose.production.yaml
           SITE_DOMAIN: localhost # Caddy issues its own test certificate for this.
         run: |
+          # Some GitHub machines run their own proxy on 127.0.0.2:443, so Caddy
+          # cannot take port 443 on every address there as it does when live.
+          sed -i 's/^\tadmin off$/&\n\tdefault_bind 127.0.0.1/' deploy/Caddyfile
+          grep -q default_bind deploy/Caddyfile
           docker compose up -d
           curl -fsSk --retry 20 --retry-delay 1 --retry-all-errors -D headers -o /dev/null https://localhost/healthz
           grep -i '^strict-transport-security: max-age=31536000' headers
@@ -126,4 +130,10 @@ jobs:
             "vehicle": "2018 Honda", "city": "Raleigh"}'
       - name: Show logs
         if: failure()
-        run: docker compose ps -a; docker compose logs
+        env: # Include the live-server containers.
+          COMPOSE_FILE: compose.yaml:compose.production.yaml
+          SITE_DOMAIN: localhost
+        run: |
+          docker compose ps -a
+          docker compose logs
+          sudo ss -ltnp
