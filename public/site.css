@@ -821,7 +821,7 @@ nav a:hover, address a:hover {
   }
 }
 
-.service-grid a,.form-panel {
+.service-grid a,.service-grid .card,.form-panel {
   display: block;
   border-radius: 0.25rem;
   border-width: 1px;
@@ -831,7 +831,7 @@ nav a:hover, address a:hover {
   padding: 1.5rem;
 }
 
-.service-grid a {
+.service-grid a,.service-grid .card {
   height: 100%;
 }
 
@@ -1080,4 +1080,92 @@ body > header nav {
 .landing-page .service-grid p,
 body > footer {
   font-size: calc((1rem + 4px) * var(--landing-font-scale));
+}
+
+/* Service description pages */
+.landing-page .service-hero {
+  width: calc(100% - 2 * var(--landing-gutter));
+  padding-block: clamp(2.5rem, 5vw, 4.5rem);
+}
+
+/* Undo the homepage title's capitals; these names are longer. */
+.landing-page .service-hero h1 {
+  max-width: 22ch;
+  margin-top: 1rem;
+  font-size: calc(clamp(2.4rem, 5vw, 4.2rem) * var(--landing-font-scale));
+  line-height: 1.08;
+  text-transform: none;
+}
+
+.service-hero .intro {
+  max-width: 52ch;
+  margin-bottom: 1.5rem;
+}
+
+.service-hero .eyebrow a {
+  display: inline-block;
+  padding-block: .75rem;
+}
+
+.service-hero .eyebrow a:hover,
+.other-services a:hover {
+  text-decoration-line: underline;
+}
+
+div.service-section > * + * {
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+}
+
+.signs {
+  display: grid;
+  gap: .75rem 2rem;
+  margin-top: 1.5rem;
+  font-size: calc((1rem + 4px) * var(--landing-font-scale));
+}
+
+.signs li {
+  position: relative;
+  padding-left: 1.75rem;
+}
+
+.signs li::before {
+  content: "";
+  position: absolute;
+  top: .55em;
+  left: 0;
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  background: #d4af37;
+}
+
+/* The shared nav styles are for the header, so reset them here. */
+.other-services {
+  display: block;
+  font-weight: 400;
+}
+
+.other-services ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: 1.5rem;
+}
+
+.other-services a {
+  display: block;
+  padding: .85rem 1.25rem;
+  border: 1px solid rgb(255 255 255 / .2);
+  border-radius: .25rem;
+  color: #fff;
+}
+
+.other-services a:hover {
+  border-color: #d4af37;
+}
+
+@media (min-width: 640px) {
+  .signs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

@@ -38,16 +38,18 @@ sequenceDiagram
 
 | File | Responsibility |
 | --- | --- |
-| `main.go` | Defines the service catalog, API payload, validation, request persistence, routes, server startup, and migration command. |
+| `main.go` | Defines the API payload, validation, request persistence, routes, server startup, and migration command. |
 | `page.html` | Shared page template with branches for the homepage and form. |
 | `public/site.css` | Responsive layout, typography, colors, and controls. |
 | `public/request.js` | Serializes form data, keeps a submission ID during retries, and renders the receipt or field errors. |
 | `public/brand-mark.svg` | Logo and favicon. |
+| `catalog.go` | All service wording, page addresses, and form options. Edit this to change service text. |
 | `notify.go` | Emails each new request to the business and retries failed sends. |
 | `limit.go` | Limits how many requests each visitor and the whole site can submit. |
 | `.github/workflows/ci.yml` | Runs the automatic checks on GitHub. |
 | `main_test.go` | Tests for limits, configuration, email, and the alert queue. |
 | `migrations/001_initial.sql` | Creates or initializes the request schema, unique index, and runtime grants. |
+| `migrations/003_service_categories.sql` | Adds the service category codes. |
 | `migrations/002_notifications.sql` | Adds alert tracking columns and the web role's permission to update only those columns. |
 | `docker/create-web-role.sql` | Creates the application database login during first initialization of the PostgreSQL volume. |
 | `GO_LIVE.md` | Step-by-step guide for the live server. |
@@ -111,6 +113,7 @@ For development without Docker, use a reachable PostgreSQL instance. Run `go run
 | Route | Behavior |
 | --- | --- |
 | `GET /` | Renders the homepage and service cards. |
+| `GET /services/{slug}` | Describes one service category, such as `/services/brakes`. |
 | `GET /request?service=brake_service` | Opens the request form and preselects a recognized service. |
 | `POST /api/v1/repair-requests` | Accepts JSON, validates it, and returns a receipt or JSON error. |
 | `GET /healthz` | Returns `204` to indicate the HTTP process is responding. Use an intake check to verify persistence. |
@@ -144,7 +147,7 @@ All seven request fields are required by the Go API. A successful response conta
 
 ## 6. Code design and database behavior
 
-1. **Render the form.** The Go service catalog supplies the homepage cards and form options. The four codes are `brake_service`, `tune_up`, `basic_engine_repair`, and `pre_purchase_inspection`.
+1. **Render the form.** The Go service catalog supplies the homepage cards and form options. The codes are `suspension_steering`, `brake_service`, `fluids_maintenance`, `starting_electrical`, `tune_up`, and `inspection_diagnostics`. Two older codes stay in the database for past requests.
 2. **Create a submission ID.** The browser generates a random UUID and keeps it in memory while the form is open. An unchanged retry reuses the ID. Editing the payload or reloading can produce a new ID.
 3. **Validate at the API boundary.** HTML provides immediate feedback. Go validates the JSON and UUID, checks the service code and email, trims text, and applies field limits. Go converts North American numbers such as `(919) 555-0123` to `+19195550123`. This is a format check. The app uses a five-second context for persistence.
 4. **Save once per submission ID.** PostgreSQL enforces uniqueness on `submission_id`. Go runs `INSERT ... ON CONFLICT DO NOTHING RETURNING ...`. When no row is inserted, a separate query retrieves the existing row and compares its details. It normalizes the stored phone before comparing, so earlier formatted numbers can match an equivalent retry.

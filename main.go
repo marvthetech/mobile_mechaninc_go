@@ -30,24 +30,6 @@ import (
 //go:embed page.html public migrations/*.sql
 var assets embed.FS
 
-type service struct{ Code, Name, Detail string }
-
-var services = []service{
-	{"brake_service", "Brake Service", "Brake noise, worn pads, and concerns about stopping performance."},
-	{"tune_up", "Tune-Ups", "Vehicle-specific maintenance for smoother starts and everyday driving."},
-	{"basic_engine_repair", "Basic Engine Repair", "Help identifying and repairing common engine problems."},
-	{"pre_purchase_inspection", "Pre-Purchase Inspections", "A mechanic’s assessment of a used vehicle before you buy."},
-}
-
-func hasService(code string) bool {
-	for _, item := range services {
-		if item.Code == code {
-			return true
-		}
-	}
-	return false
-}
-
 type request struct {
 	SubmissionID string `json:"submissionId"`
 	Service      string `json:"service"`
@@ -243,16 +225,17 @@ func routes(info contact, limit *limiter, save func(context.Context, request) (r
 	page := template.Must(template.ParseFS(assets, "page.html"))
 
 	mux := http.NewServeMux()
-	render := func(w http.ResponseWriter, r *http.Request) {
+	render := func(w http.ResponseWriter, r *http.Request, view string, current *service) {
 		selected := r.URL.Query().Get("service")
 		if !hasService(selected) {
 			selected = ""
 		}
 		data := struct {
-			Request                      bool
+			View                         string   // home, service or request
+			Service                      *service // Set on a service page only.
 			Selected, Phone, Email, Dial string
 			Services                     []service
-		}{r.URL.Path == "/request", selected, info.Phone, info.Email, dialMarks.ReplaceAllString(info.Phone, ""), services}
+		}{view, current, selected, info.Phone, info.Email, dialMarks.ReplaceAllString(info.Phone, ""), services}
 		var html bytes.Buffer
 		if err := page.Execute(&html, data); err != nil {
 			log.Printf("Page render failed: %v", err)
@@ -262,8 +245,17 @@ func routes(info contact, limit *limiter, save func(context.Context, request) (r
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = html.WriteTo(w)
 	}
-	mux.HandleFunc("GET /{$}", render)
-	mux.HandleFunc("GET /request", render)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { render(w, r, "home", nil) })
+	mux.HandleFunc("GET /request", func(w http.ResponseWriter, r *http.Request) { render(w, r, "request", nil) })
+	mux.HandleFunc("GET /services/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		current := serviceBySlug(r.PathValue("slug"))
+		if current == nil {
+			http.NotFound(w, r)
+			return
+		}
+		render(w, r, "service", current)
+	})
+	mux.Handle("GET /services", http.RedirectHandler("/#services", http.StatusFound))
 	mux.HandleFunc("POST /api/v1/repair-requests", intake(save, limit))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
 	public, err := fs.Sub(assets, "public")

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{if .Request}}Request service | Raleigh Mobile Auto Repair{{else}}Marvin Little | Raleigh Mobile Auto Repair{{end}}</title>
-  <meta name="description" content="Mobile brake service, tune-ups, basic engine repair, and pre-purchase inspections with Marvin Little in Raleigh, NC.">
+  <title>{{if eq .View "request"}}Request service | Raleigh Mobile Auto Repair{{else if .Service}}{{.Service.Name}} | Raleigh Mobile Auto Repair{{else}}Marvin Little | Raleigh Mobile Auto Repair{{end}}</title>
+  <meta name="description" content="{{if .Service}}{{.Service.Detail}} Mobile service with Marvin Little in Raleigh, NC.{{else}}Mobile brake, suspension, electrical, maintenance, and tune-up service, plus vehicle inspections, with Marvin Little in Raleigh, NC.{{end}}">
   <link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/site.css">
-  {{if .Request}}<script src="/request.js" defer></script>{{end}}
+  {{if eq .View "request"}}<script src="/request.js" defer></script>{{end}}
 </head>
-<body{{if not .Request}} class="landing-page"{{end}}>
+<body{{if ne .View "request"}} class="landing-page"{{end}}>
   <a href="#main" class="skip">Skip to content</a>
   <header class="border-b border-white/15">
     <div class="wrap mast">
@@ -19,7 +19,7 @@
       <nav aria-label="Main navigation"><a href="/#services">Services</a><a href="/#contact">Contact</a></nav>
     </div>
   </header>
-  {{if .Request}}
+  {{if eq .View "request"}}
   <main id="main" class="wrap request-page">
     <p class="eyebrow">Raleigh Mobile Auto Repair</p>
     <h1>Request service</h1>
@@ -46,6 +46,31 @@
       <p>Reference <code id="reference"></code></p>
     </section>
   </main>
+  {{else if .Service}}
+  <main id="main">
+    <section aria-labelledby="service-title" class="hero"><div class="wrap service-hero">
+      <p class="eyebrow"><a href="/#services"><span aria-hidden="true">←</span> All services</a></p>
+      <h1 id="service-title">{{.Service.Name}}</h1>
+      <p class="intro">{{.Service.Detail}}</p>
+      <a href="/request?service={{.Service.Code}}" class="button">Request this service <span aria-hidden="true">→</span></a>
+    </div></section>
+    <div class="wrap service-section">
+      <section aria-labelledby="included-heading">
+        <h2 id="included-heading">What’s included</h2>
+        <ul class="service-grid">{{range .Service.Included}}<li>
+          <div class="card"><h3>{{.Name}}</h3><p>{{.Detail}}</p></div>
+        </li>{{end}}</ul>
+      </section>
+      <section aria-labelledby="signs-heading">
+        <h2 id="signs-heading">When to get in touch</h2>
+        <ul class="signs">{{range .Service.Signs}}<li>{{.}}</li>{{end}}</ul>
+      </section>
+      <nav class="other-services" aria-labelledby="other-heading">
+        <h2 id="other-heading">Other services</h2>
+        <ul>{{range .Services}}{{if ne .Code $.Service.Code}}<li><a href="/services/{{.Slug}}">{{.Name}}</a></li>{{end}}{{end}}</ul>
+      </nav>
+    </div>
+  </main>
   {{else}}
   <main id="main">
     <section aria-labelledby="hero-title" class="hero"><div class="wrap hero-inner">
@@ -62,8 +87,8 @@
     <section id="services" aria-labelledby="services-heading" class="wrap service-section">
       <h2 id="services-heading">Repair services</h2>
       <ul class="service-grid">{{range .Services}}<li>
-        <a href="/request?service={{.Code}}">
-          <div class="flex items-center justify-between gap-4"><h3>{{.Name}}</h3><span aria-hidden="true" class="text-gold">↗</span></div>
+        <a href="/services/{{.Slug}}">
+          <div class="flex items-center justify-between gap-4"><h3>{{.Name}}</h3><span aria-hidden="true" class="text-gold">→</span></div>
           <p>{{.Detail}}</p>
         </a>
       </li>{{end}}</ul>

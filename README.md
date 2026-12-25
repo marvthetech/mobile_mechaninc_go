@@ -36,6 +36,10 @@ Set `DATABASE_URL` to a PostgreSQL connection. Use an owner connection for `go r
 
 Run the tests with `go test ./...`. The database test is skipped unless `TEST_OWNER_DATABASE_URL` and `TEST_WEB_DATABASE_URL` point to an empty, disposable database that already has a `repair_web` role.
 
+## Changing the services
+
+All service wording is in `catalog.go`. Edit it and rebuild with `docker compose up --build -d`. The homepage cards, description pages and form options all update from that file. Adding a new category also needs a database migration, explained at the top of the file.
+
 ## Intake behavior
 
 The request form posts the existing camelCase payload to `POST /api/v1/repair-requests`. The Go API requires a phone, accepts North American formatting, and stores the number as `+1` followed by ten digits. The first submission returns 201 and a receipt. An identical retry returns 200 with the same receipt. Different details with the same submission ID return 409. Invalid fields return 422 and field-specific messages. Existing rows can still have a NULL phone.
